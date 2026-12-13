@@ -1,0 +1,63 @@
+name: V8 Kubernetes reliability verification
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create disposable cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: v8-lab
+
+      - name: Build and load existing API
+        run: |
+          docker build -t network-audit:v8 .
+          kind load docker-image network-audit:v8 --name v8-lab
+
+      - name: Deploy restricted workload and ephemeral credentials
+        run: |
+          kubectl apply -f v8/kubernetes.yaml
+          operator=$(openssl rand -hex 32)
+          reviewer=$(openssl rand -hex 32)
+          echo "::add-mask::$operator"
+          echo "::add-mask::$reviewer"
+          echo "LAB_OPERATOR_TOKEN=$operator" >> "$GITHUB_ENV"
+          kubectl -n network-lab create secret generic audit-credentials --from-literal=LAB_OPERATOR_TOKEN="$operator" --from-literal=LAB_REVIEWER_TOKEN="$reviewer"
+
+      - name: Verify recovery load and rollback
+        run: python v8/verify_cluster.py
+
+      - name: Scan API image
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: network-audit:v8
+          format: json
+          output: v8-output/image-scan.json
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      - name: Capture diagnostics
+        if: always()
+        run: |
+          mkdir -p v8-output
+          kubectl -n network-lab get pods,pvc,deploy,events -o wide > v8-output/cluster.txt 2>&1 || true
+          kubectl -n network-lab logs -l app=audit-api --tail=100 > v8-output/api.log 2>&1 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v8-verification
+          path: v8-output/
+
+      - name: Cleanup
+        if: always()
+        run: kind delete cluster --name v8-lab
