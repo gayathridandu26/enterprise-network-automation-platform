@@ -33,12 +33,10 @@ jobs:
           echo "LAB_SSH_PASSWORD=$password" >> "$GITHUB_ENV"
           echo "LAB_SSH_USER=lab" >> "$GITHUB_ENV"
           docker build -t v7-router .
-          docker run -d --name v7-router -p 127.0.0.1:2222:22 -e LAB_SSH_PASSWORD="$password" v7-router
+          docker run -d --name v7-router --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SYS_ADMIN -p 127.0.0.1:2222:22 -e LAB_SSH_PASSWORD="$password" v7-router
 
-            - name: Verify real SSH configuration collection
+      - name: Verify SSH server readiness
         run: |
-          trap 'docker logs v7-router; docker inspect --format "{{.State.Status}}" v7-router' ERR
-
           python - <<'PY'
           import socket
           import time
@@ -59,11 +57,13 @@ jobs:
               raise RuntimeError("SSH server not ready")
           PY
 
-          python live_verify.py
+      - name: Verify real SSH configuration collection
+        run: python live_verify.py
 
       - name: Verify Ansible idempotency
         run: |
-          sudo apt-get update && sudo apt-get install -y sshpass
+          sudo apt-get update
+          sudo apt-get install -y sshpass
           export ANSIBLE_HOST_KEY_CHECKING=True
           export ANSIBLE_SSH_ARGS="-o UserKnownHostsFile=$PWD/known_hosts.lab -o StrictHostKeyChecking=yes"
           printf '[lab]\n127.0.0.1 ansible_port=2222 ansible_user=lab\n' > inventory.ini
@@ -76,6 +76,13 @@ jobs:
         run: |
           cyclonedx-py environment --output-file output/sbom.json
           pip-audit -f json -o output/dependency-audit.json
+
+      - name: Capture diagnostics
+        if: always()
+        run: |
+          mkdir -p output
+          docker logs v7-router > output/router.log 2>&1 || true
+          docker ps -a
 
       - name: Upload evidence
         if: always()
