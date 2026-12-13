@@ -23,6 +23,7 @@ jobs:
 
       - name: Install isolated dependencies and test
         run: |
+          mkdir -p output
           python -m pip install -r requirements.txt pip-audit cyclonedx-bom
           python verify_unit.py
 
@@ -33,7 +34,14 @@ jobs:
           echo "LAB_SSH_PASSWORD=$password" >> "$GITHUB_ENV"
           echo "LAB_SSH_USER=lab" >> "$GITHUB_ENV"
           docker build -t v7-router .
-          docker run -d --name v7-router --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SYS_ADMIN -p 127.0.0.1:2222:22 -e LAB_SSH_PASSWORD="$password" v7-router
+          docker run -d \
+            --name v7-router \
+            --cap-add NET_ADMIN \
+            --cap-add NET_RAW \
+            --cap-add SYS_ADMIN \
+            -p 127.0.0.1:2222:22 \
+            -e LAB_SSH_PASSWORD="$password" \
+            v7-router
 
       - name: Verify SSH server readiness
         run: |
@@ -46,9 +54,8 @@ jobs:
                   with socket.create_connection(
                       ("127.0.0.1", 2222), timeout=3
                   ) as conn:
-                      banner = conn.recv(256)
-                      if banner.startswith(b"SSH-"):
-                          print("SSH server is ready")
+                      if conn.recv(256).startswith(b"SSH-"):
+                          print("SSH server ready")
                           break
               except OSError:
                   pass
@@ -57,7 +64,7 @@ jobs:
               raise RuntimeError("SSH server not ready")
           PY
 
-           - name: Check FRRouting permissions and readiness
+      - name: Check FRRouting permissions and readiness
         run: |
           docker exec v7-router id lab
           docker exec v7-router service frr status
