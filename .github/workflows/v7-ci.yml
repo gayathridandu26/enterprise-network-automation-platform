@@ -1,0 +1,66 @@
+name: V7 SSH automation and security verification
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        working-directory: v7
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install isolated dependencies and test
+        run: |
+          python -m pip install -r requirements.txt pip-audit cyclonedx-bom
+          python verify_unit.py
+
+      - name: Start isolated SSH router
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "LAB_SSH_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "LAB_SSH_USER=lab" >> "$GITHUB_ENV"
+          docker build -t v7-router .
+          docker run -d --name v7-router -p 127.0.0.1:2222:22 -e LAB_SSH_PASSWORD="$password" v7-router
+
+      - name: Verify real SSH configuration collection
+        run: python live_verify.py
+
+      - name: Verify Ansible idempotency
+        run: |
+          sudo apt-get update && sudo apt-get install -y sshpass
+          export ANSIBLE_HOST_KEY_CHECKING=True
+          export ANSIBLE_SSH_ARGS="-o UserKnownHostsFile=$PWD/known_hosts.lab -o StrictHostKeyChecking=yes"
+          printf '[lab]\n127.0.0.1 ansible_port=2222 ansible_user=lab\n' > inventory.ini
+          export ANSIBLE_PASSWORD="$LAB_SSH_PASSWORD"
+          ansible-playbook -i inventory.ini playbook.yml -e 'ansible_password={{ lookup("env", "ANSIBLE_PASSWORD") }}' | tee output/ansible-first.txt
+          ansible-playbook -i inventory.ini playbook.yml -e 'ansible_password={{ lookup("env", "ANSIBLE_PASSWORD") }}' | tee output/ansible-second.txt
+          grep -E 'changed=0.*failed=0' output/ansible-second.txt
+
+      - name: Generate SBOM and dependency vulnerability report
+        run: |
+          cyclonedx-py environment --output-file output/sbom.json
+          pip-audit -f json -o output/dependency-audit.json
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v7-verification
+          path: v7/output/
+
+      - name: Cleanup
+        if: always()
+        run: docker rm -f v7-router || true
