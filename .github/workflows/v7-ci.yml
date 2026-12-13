@@ -57,6 +57,14 @@ jobs:
               raise RuntimeError("SSH server not ready")
           PY
 
+           - name: Check FRRouting permissions and readiness
+        run: |
+          docker exec v7-router id lab
+          docker exec v7-router service frr status
+          docker exec v7-router ls -ld /etc/frr /run/frr
+          docker exec v7-router ls -l /run/frr
+          docker exec v7-router runuser -u lab -- vtysh -c "show running-config"
+
       - name: Verify real SSH configuration collection
         run: python live_verify.py
 
