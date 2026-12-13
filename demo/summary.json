@@ -1,0 +1,12 @@
+{
+  "scope": "Synthetic configuration files; local in-process HTTP test client; single run, not network throughput",
+  "python": "3.13.5",
+  "devices": 250,
+  "initial_compliant": 225,
+  "initial_violations": 25,
+  "approved_baseline_devices": 250,
+  "drift_detected": 1,
+  "post_change_compliant": 249,
+  "initial_api_ms": 143.33,
+  "drift_api_ms": 136.59
+}

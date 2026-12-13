@@ -1,0 +1,10 @@
+output/
+.venv/
+.git/
+__pycache__/
+.env
+fixtures/
+
+.pytest_cache/
+.coverage
+*.db*
