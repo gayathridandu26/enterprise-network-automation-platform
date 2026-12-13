@@ -1,0 +1,16 @@
+{
+  "scope": "1000 synthetic configuration files; local filesystem; not live device throughput",
+  "repetitions": 5,
+  "median_ms": 247.31,
+  "max_ms": 346.5,
+  "samples_ms": [
+    346.5,
+    191.5,
+    256.37,
+    237.61,
+    247.31
+  ],
+  "devices": 1000,
+  "initial_noncompliant": 100,
+  "drift_detected": 1
+}

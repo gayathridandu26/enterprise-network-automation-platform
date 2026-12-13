@@ -1,0 +1,8 @@
+services:
+  router:
+    image: quay.io/frrouting/frr:10.4.5
+    cap_add: [NET_ADMIN, NET_RAW, SYS_ADMIN]
+    networks: [isolated]
+networks:
+  isolated:
+    internal: true
