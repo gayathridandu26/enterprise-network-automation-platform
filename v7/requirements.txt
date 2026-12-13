@@ -1,0 +1,2 @@
+netmiko>=4.5,<5
+ansible-core>=2.18,<2.21

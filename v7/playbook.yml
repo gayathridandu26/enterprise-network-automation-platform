@@ -1,0 +1,10 @@
+---
+- name: Manage disposable router lab desired-state record
+  hosts: lab
+  gather_facts: false
+  tasks:
+    - name: Maintain approved interface intent file
+      ansible.builtin.copy:
+        dest: /home/lab/interface-intent.txt
+        content: "interface lo\n description approved-lab\n"
+        mode: '0600'
